@@ -1,0 +1,9 @@
+{
+  "$schema": "https://wendy.sh/schemas/wendy.json",
+  "appId": "helmet-sfchd-read",
+  "version": "0.1.0",
+  "platform": "linux",
+  "entitlements": [
+    { "type": "persist", "name": "helmet-sfchd-train", "path": "/data" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://wendy.sh/schemas/wendy.json",
+  "appId": "helmet-fire-artifact-pull",
+  "version": "0.1.0",
+  "platform": "linux",
+  "entitlements": [
+    { "type": "persist", "name": "helmet-fire-train", "path": "/data" }
+  ]
+}

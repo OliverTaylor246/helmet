@@ -1,0 +1,12 @@
+path: /app/datasets/SFCHD
+train: /app/splits/train.txt
+val: /app/splits/val.txt
+test: /app/splits/test.txt
+names:
+  0: person
+  1: helmet
+  2: self_clothes
+  3: safety_clothes
+  4: head
+  5: blur_head
+  6: blur_clothes

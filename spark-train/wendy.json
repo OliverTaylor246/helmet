@@ -1,0 +1,11 @@
+{
+  "$schema": "https://wendy.sh/schemas/wendy.json",
+  "appId": "helmet-sfchd-train",
+  "version": "0.1.0",
+  "platform": "linux",
+  "entitlements": [
+    { "type": "network", "mode": "host" },
+    { "type": "gpu" },
+    { "type": "persist", "name": "helmet-sfchd-train", "path": "/data" }
+  ]
+}

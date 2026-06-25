@@ -1,0 +1,12 @@
+path: /Users/smile/WendyOS/hat/datasets/SFCHD
+train: /Users/smile/helmet/splits/train.txt
+val: /Users/smile/helmet/splits/val.txt
+test: /Users/smile/helmet/splits/test.txt
+names:
+  0: person
+  1: helmet
+  2: self_clothes
+  3: safety_clothes
+  4: head
+  5: blur_head
+  6: blur_clothes

@@ -1,0 +1,27 @@
+# Local environment and editor state
+.env
+.venv/
+venv/
+.vscode/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Datasets and generated training assets
+datasets/
+spark-train/datasets/
+thor-fire-train/images/
+thor-fire-train/labels/
+splits/
+
+# Model weights and artifacts
+artifacts/
+models/*.pt
+spark-train/models/*.pt
+thor-fire-train/models/*.pt
+runs/
+
+# Logs, snapshots, and generated previews
+logs/
+snapshots/
+dataset_preview*.jpg

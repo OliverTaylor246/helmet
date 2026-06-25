@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wendy.sh/schemas/wendy.json",
+  "appId": "helmet-fire-artifact-server",
+  "version": "0.1.0",
+  "platform": "linux",
+  "entitlements": [
+    { "type": "network", "mode": "host" },
+    { "type": "persist", "name": "helmet-fire-train", "path": "/data" }
+  ]
+}
