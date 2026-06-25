@@ -43,8 +43,12 @@ class CameraConfig:
 
     def rtsp_url(self, stream: str, include_password: bool = True) -> str:
         path = STREAM_PATHS[stream]
-        password = self.password if include_password else "<password>"
-        return f"rtsp://{self.user}:{password}@{self.host}:{self.rtsp_port}{path}"
+        if not self.password:
+            authority = self.user
+        else:
+            password = self.password if include_password else "<password>"
+            authority = f"{self.user}:{password}"
+        return f"rtsp://{authority}@{self.host}:{self.rtsp_port}{path}"
 
 
 def check_http(config: CameraConfig, timeout: float) -> bool:
@@ -140,9 +144,6 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     config = CameraConfig.from_env()
-    if not config.password:
-        print("Set HELMET_CAMERA_PASSWORD before opening RTSP.", file=sys.stderr)
-        return 2
     return args.func(config, args)
 
 

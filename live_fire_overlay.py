@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import os
 import signal
@@ -13,6 +14,7 @@ import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import cv2
 from ultralytics import YOLO
@@ -155,7 +157,7 @@ class FireOverlay:
         label = f"fire detections: {detection_count}"
         cv2.rectangle(annotated, (8, 8), (300, 46), (0, 0, 0), -1)
         cv2.putText(annotated, label, (18, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.75, color, 2, cv2.LINE_AA)
-        return annotated
+        return annotated, detection_count
 
     def _set_status(self, status: str) -> None:
         with self.lock:
@@ -166,11 +168,14 @@ class OverlayRequestHandler(BaseHTTPRequestHandler):
     overlay: FireOverlay
 
     def do_GET(self) -> None:
-        if self.path in {"/", "/index.html"}:
+        path = urlsplit(self.path).path
+        if path in {"/", "/index.html"}:
             self._send_index()
-        elif self.path == "/stream.mjpg":
+        elif path == "/frame.jpg":
+            self._send_frame()
+        elif path == "/stream.mjpg":
             self._send_stream()
-        elif self.path == "/status":
+        elif path == "/status":
             self._send_status()
         else:
             self.send_error(404)
@@ -180,6 +185,18 @@ class OverlayRequestHandler(BaseHTTPRequestHandler):
 
     def _send_index(self) -> None:
         title = "Marquis Fire Overlay"
+        with self.overlay.lock:
+            jpeg = self.overlay.shared.jpeg
+            shared = self.overlay.shared
+            status = (
+                f"{html.escape(shared.status)} | {shared.frame_count} frames | "
+                f"{shared.fps:.2f} fps | {shared.detection_count} detections"
+            )
+        initial_src = (
+            f"data:image/jpeg;base64,{base64.b64encode(jpeg).decode('ascii')}"
+            if jpeg
+            else "/frame.jpg"
+        )
         body = f"""<!doctype html>
 <html>
 <head>
@@ -190,12 +207,43 @@ class OverlayRequestHandler(BaseHTTPRequestHandler):
     html, body {{ margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; }}
     header {{ height: 44px; display: flex; align-items: center; gap: 18px; padding: 0 14px; background: #181818; }}
     img {{ display: block; max-width: 100vw; max-height: calc(100vh - 44px); width: auto; height: auto; margin: 0 auto; }}
+    #status {{ margin-left: auto; color: #b8f7c4; font-variant-numeric: tabular-nums; }}
     code {{ color: #ffd166; }}
   </style>
 </head>
 <body>
-  <header><strong>{title}</strong><span>model: <code>{html.escape(str(self.overlay.model_path))}</code></span></header>
-  <img src="/stream.mjpg" alt="Live camera feed with fire bounding boxes">
+  <header><strong>{title}</strong><span>model: <code>{html.escape(str(self.overlay.model_path))}</code></span><span id="status">{status}</span></header>
+  <img id="feed" src="{initial_src}" alt="Live camera feed with fire bounding boxes">
+  <script>
+    const feed = document.getElementById("feed");
+    const statusEl = document.getElementById("status");
+    let framePending = false;
+
+    function refreshFrame() {{
+      if (framePending) return;
+      framePending = true;
+      const next = new Image();
+      next.onload = () => {{ feed.src = next.src; framePending = false; }};
+      next.onerror = () => {{ framePending = false; }};
+      next.src = `/frame.jpg?t=${{Date.now()}}`;
+    }}
+
+    async function refreshStatus() {{
+      try {{
+        const response = await fetch(`/status?t=${{Date.now()}}`, {{ cache: "no-store" }});
+        const text = await response.text();
+        const values = Object.fromEntries(text.trim().split("\\n").map((line) => line.split("=")));
+        statusEl.textContent = `${{values.status || "unknown"}} | ${{values.frames || 0}} frames | ${{values.fps || "0.00"}} fps | ${{values.detections || 0}} detections`;
+      }} catch (_error) {{
+        statusEl.textContent = "offline";
+      }}
+    }}
+
+    setInterval(refreshFrame, 1000);
+    setInterval(refreshStatus, 1000);
+    refreshFrame();
+    refreshStatus();
+  </script>
 </body>
 </html>
 """
@@ -205,6 +253,23 @@ class OverlayRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _send_frame(self) -> None:
+        with self.overlay.lock:
+            jpeg = self.overlay.shared.jpeg
+        if jpeg is None:
+            self.send_response(503)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"frame not ready")
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(jpeg)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(jpeg)
 
     def _send_status(self) -> None:
         with self.overlay.lock:
@@ -228,10 +293,11 @@ class OverlayRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.end_headers()
 
+        last_jpeg: bytes | None = None
         while not self.overlay.stop_event.is_set():
             with self.overlay.lock:
                 jpeg = self.overlay.shared.jpeg
-            if jpeg is None:
+            if jpeg is None or jpeg is last_jpeg:
                 time.sleep(0.05)
                 continue
             try:
@@ -240,9 +306,11 @@ class OverlayRequestHandler(BaseHTTPRequestHandler):
                 self.wfile.write(f"Content-Length: {len(jpeg)}\r\n\r\n".encode("ascii"))
                 self.wfile.write(jpeg)
                 self.wfile.write(b"\r\n")
+                self.wfile.flush()
+                last_jpeg = jpeg
             except (BrokenPipeError, ConnectionResetError):
                 return
-            time.sleep(0.001)
+            time.sleep(0.1)
 
 
 def parse_args() -> argparse.Namespace:
@@ -263,9 +331,6 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     camera = CameraConfig.from_env()
-    if not camera.password:
-        print("Set HELMET_CAMERA_PASSWORD before opening RTSP.", file=sys.stderr)
-        return 2
 
     overlay = FireOverlay(
         camera=camera,
